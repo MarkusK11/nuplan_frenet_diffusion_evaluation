@@ -1,5 +1,6 @@
 FROM ubuntu:20.04
 
+
 RUN apt-get update \
     && apt-get install -y curl gnupg2 software-properties-common default-jdk
 
@@ -24,14 +25,19 @@ ENV PATH /opt/conda/bin:$PATH
 RUN curl -fsSLo Miniconda3-latest-Linux-x86_64.sh https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh && \
     bash Miniconda3-latest-Linux-x86_64.sh -b -p /opt/conda && \
     rm Miniconda3-latest-Linux-x86_64.sh && \
-    conda clean -a -y
+    conda clean -a -y && \
+    conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main && \
+    conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r && \
+    conda install -n base -c conda-forge mamba -y
 
 # Setup working environment
 ARG NUPLAN_HOME=/nuplan_devkit
 WORKDIR $NUPLAN_HOME
 
-COPY requirements.txt requirements_torch.txt environment.yml /nuplan_devkit/
-RUN PIP_EXISTS_ACTION=w conda env create -f $NUPLAN_HOME/environment.yml
+COPY requirements.txt requirements_torch.txt requirements_lock_clean.txt environment.yml /nuplan_devkit/
+
+#RUN PIP_EXISTS_ACTION=w conda env create -f $NUPLAN_HOME/environment.yml
+RUN PIP_EXISTS_ACTION=w mamba env create -f $NUPLAN_HOME/environment.yml
 
 RUN mkdir -p $NUPLAN_HOME/nuplan
 

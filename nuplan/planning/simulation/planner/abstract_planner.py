@@ -32,7 +32,6 @@ class PlannerInput:
     """
     Input to a planner for which a trajectory should be computed.
     """
-
     iteration: SimulationIteration  # Iteration and time in a simulation progress
     history: SimulationHistoryBuffer  # Rolling buffer containing past observations and states.
     traffic_light_data: Optional[List[TrafficLightStatusData]] = None  # The traffic light status data

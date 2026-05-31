@@ -273,8 +273,10 @@ class SimulationTile:
         next_button = self._create_frame_control_button(next_button_config, self._next_button_on_click, figure_index)
         last_button = self._create_frame_control_button(last_button_config, self._last_button_on_click, figure_index)
 
-        assert len(selected_scenario_key.files) == 1, "Expected one file containing the serialized SimulationLog."
-        simulation_file = next(iter(selected_scenario_key.files))
+        # Prefer .msgpack.xz over .msgpack if both exist (macOS creates both)
+        files = list(selected_scenario_key.files)
+        xz_files = [f for f in files if str(f).endswith('.msgpack.xz')]
+        simulation_file = xz_files[0] if xz_files else files[0]
         simulation_log = SimulationLog.load_data(simulation_file)
 
         simulation_figure_data = SimulationFigure(

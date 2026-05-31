@@ -3,8 +3,8 @@ channels:
   - conda-forge
 dependencies:
   - python=3.9
-  - pip=21.2.4
+  - pip>=23.0,<24.1
   - pip:
     - -r requirements_torch.txt
-    - -r requirements.txt
+    - -r requirements_lock_clean.txt
     - -r requirements_submission.txt

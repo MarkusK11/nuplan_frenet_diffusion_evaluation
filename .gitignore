@@ -1,34 +1,117 @@
-*._*
-*.aux
+# =============================================================
+#  nuPlan-devkit .gitignore
+#  Keeps source code & configs; excludes the heavy dataset,
+#  simulation logs, experiment outputs and model checkpoints
+#  (~26 GB) so the project can be pushed without them.
+# =============================================================
+
+# ---- Heavy data, logs & experiment outputs ----
+# Raw nuPlan dataset: maps, mini/full DBs, sensor data (~15 GB)
+/nuplan/dataset/
+# Experiment outputs & simulation logs: nuboard, results, cache (~11 GB)
+/nuplan/exp/
+# Model checkpoints / pretrained weights
+/checkpoints/
+
+# Local data folder placed on the Desktop is outside the repo,
+# but ignore these names too in case they appear inside the repo:
+exp/
+experiments/
+output/
+outputs/
+logs/
+lightning_logs/
+wandb/
+cache/
+.cache/
+
+# ---- Serialized simulation logs & arrays ----
+*.msgpack
+*.msgpack.xz
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.h5
+*.hdf5
+
+# ---- Datasets / databases / maps ----
+*.db
+*.sqlite
+*.sqlite3
+*.gpkg
+
+# ---- Model weights ----
+*.ckpt
+*.pt
+*.pth
+*.pth.tar
+*.onnx
+*.safetensors
+
+# ---- Archives (often data dumps) ----
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+
+# =============================================================
+#  Python / build artifacts
+# =============================================================
+*.pyc
+*.py[cod]
+*.so
+*.o
+**/__pycache__/
+*.egg-info
+.eggs/
+build/
+dist/
+.pytest_cache/*
+.mypy_cache/
+.coverage
+.tox/*
+*ipynb_*
+.ipynb_checkpoints/
+
+# =============================================================
+#  Bazel
+# =============================================================
 .bazel
 bazel-*
+
+# =============================================================
+#  IDE / OS / misc
+# =============================================================
+.DS_Store
+*._*
+.idea
+.ijwb
+.vscode/*
+.project
+.pydevproject
+.isort.cfg
+*.swp
+_ext
+
+# =============================================================
+#  Build / LaTeX / generated documents
+# =============================================================
+*.aux
 *.bbl
 *.blg
 *.brf
-.coverage
-.DS_Store
-*.egg-info
-_ext
 *.gz
-.idea
-.ijwb
-*ipynb_*
-.isort.cfg
-*.jpg
 *.log
-*.o
 *.out
 *.pdf
 *.png
-.project
-*.pth.tar
-*.pyc
-**/__pycache__/
-.pydevproject
-*.so
-.vscode/*
-*.swp
-.tox/*
-.pytest_cache/*
+*.jpg
 docs/_build/
 docs/generated/
+
+# =============================================================
+#  Local environment (uncomment if .env holds local paths/keys)
+# =============================================================
+# .env

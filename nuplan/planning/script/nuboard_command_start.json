@@ -1,0 +1,14 @@
+docker run --rm -it \
+  -p 5006:5006 \
+  -e PYTHONUNBUFFERED=1 \
+  -e NUPLAN_DATA_STORE=local \
+  -v "/Users/markuskoukal/nuplan-devkit/nuplan/dataset:/data/sets/nuplan:rw" \
+  -v "/Users/markuskoukal/nuplan-devkit/nuplan/exp:/data/exp/nuplan:rw" \
+  -v "/Users/markuskoukal/nuplan-devkit/nuplan/dataset/maps/nuplan-maps-v1/maps:/data/sets/nuplan/maps:rw" \
+  -v "/Users/markuskoukal/nuplan-devkit/nuplan/planning/nuboard/nuboard.py:/nuplan_devkit/nuplan/planning/nuboard/nuboard.py:ro" \
+  -v "/Users/markuskoukal/nuplan-devkit/nuplan/planning/nuboard/base/simulation_tile.py:/nuplan_devkit/nuplan/planning/nuboard/base/simulation_tile.py:ro" \
+  nuplan/nuplan \
+  conda run -n nuplan --no-capture-output python -u \
+    /nuplan_devkit/nuplan/planning/script/run_nuboard.py \
+    "simulation_path=$(find /Users/markuskoukal/nuplan-devkit/nuplan/exp/exp/simulation/open_loop_boxes/2026.05.22.06.59.25/nuboard_1779433168.nuboard | sort -r | head -1 | sed 's|/Users/markuskoukal/nuplan-devkit/nuplan/exp|/data/exp/nuplan|')" \
+    "scenario_builder.db_files=/data/sets/nuplan/nuplan-v1/data/cache/mini"

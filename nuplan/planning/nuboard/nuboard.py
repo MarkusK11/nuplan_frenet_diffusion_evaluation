@@ -100,6 +100,7 @@ class NuBoard:
         server = Server(
             {"/": bokeh_app},
             io_loop=io_loop,
+            address="0.0.0.0",
             port=self._port_number,
             allow_websocket_origin=["*"],
             extra_patterns=[(r"/resource/(.*)", StaticFileHandler, {"path": str(self._resource_path)})],

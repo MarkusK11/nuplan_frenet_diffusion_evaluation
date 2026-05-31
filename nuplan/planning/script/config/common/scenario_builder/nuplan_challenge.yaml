@@ -5,7 +5,7 @@ data_root: ${oc.env:NUPLAN_DATA_ROOT}/nuplan-v1.1/test/
 map_root: ${oc.env:NUPLAN_MAPS_ROOT}
 sensor_root: ${oc.env:NUPLAN_DATA_ROOT}/nuplan-v1.1/sensor_blobs
 
-db_files: null  # if db file(s) exist locally, the data_root is ignored
+db_files: ${oc.env:NUPLAN_DATA_ROOT}/nuplan-v1/data/cache/mini  # local mini dataset (nuplan-v1)
 
 map_version: nuplan-maps-v1.0
 

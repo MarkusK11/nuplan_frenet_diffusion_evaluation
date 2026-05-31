@@ -1,0 +1,11 @@
+frenet_planner:
+  _target_: nuplan.planning.simulation.planner.frenet_planner.FrenetPlanner
+  _convert_: "all"
+
+  target_velocity: 25.0        # m/s
+  min_gap_to_lead_agent: 3.0   # m
+  headway_time: 1.5            # s
+  accel_max: 8.0               # m/s²
+  decel_max: 10.0               # m/s²
+  num_poses: 80                # number of trajectory poses to output
+  interval_s: 0.1              # time interval between poses (s)

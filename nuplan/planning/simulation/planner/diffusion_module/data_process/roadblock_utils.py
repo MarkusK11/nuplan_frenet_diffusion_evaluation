@@ -1,0 +1,248 @@
+import numpy as np
+from collections import deque
+from typing import Dict, Optional, Tuple, Union, List
+
+from nuplan.common.actor_state.ego_state import EgoState
+from nuplan.common.actor_state.state_representation import StateSE2
+from nuplan.common.maps.abstract_map import AbstractMap
+from nuplan.common.maps.abstract_map_objects import RoadBlockGraphEdgeMapObject
+from nuplan.common.maps.maps_datatypes import SemanticMapLayer
+from nuplan.planning.simulation.occupancy_map.strtree_occupancy_map import STRTreeOccupancyMapFactory
+
+
+def normalize_angle(angle: np.ndarray):
+    return (angle + np.pi) % (2 * np.pi) - np.pi
+
+
+class BreadthFirstSearchRoadBlock:
+
+    def __init__(self, start_roadblock_id: int, map_api: Optional[AbstractMap], forward_search: str = True):
+        self._map_api: Optional[AbstractMap] = map_api
+        self._queue = deque([self.id_to_roadblock(start_roadblock_id), None])
+        self._parent: Dict[str, Optional[RoadBlockGraphEdgeMapObject]] = dict()
+        self._forward_search = forward_search
+        self._target_roadblock_ids: List[str] = None
+
+    def search(self, target_roadblock_id: Union[str, List[str]], max_depth: int) -> Tuple[List[RoadBlockGraphEdgeMapObject], bool]:
+        if isinstance(target_roadblock_id, str):
+            target_roadblock_id = [target_roadblock_id]
+        self._target_roadblock_ids = target_roadblock_id
+
+        start_edge = self._queue[0]
+        path_found: bool = False
+        end_edge: RoadBlockGraphEdgeMapObject = start_edge
+        end_depth: int = 1
+        depth: int = 1
+
+        self._parent[start_edge.id + f"_{depth}"] = None
+
+        while self._queue:
+            current_edge = self._queue.popleft()
+
+            if self._check_end_condition(depth, max_depth):
+                break
+
+            if current_edge is None:
+                depth += 1
+                self._queue.append(None)
+                if self._queue[0] is None:
+                    break
+                continue
+
+            if self._check_goal_condition(current_edge, depth, max_depth):
+                end_edge = current_edge
+                end_depth = depth
+                path_found = True
+                break
+
+            neighbors = (current_edge.outgoing_edges if self._forward_search else current_edge.incoming_edges)
+
+            for next_edge in neighbors:
+                self._queue.append(next_edge)
+                self._parent[next_edge.id + f"_{depth + 1}"] = current_edge
+                end_edge = next_edge
+                end_depth = depth + 1
+
+        return self._construct_path(end_edge, end_depth), path_found
+
+    def id_to_roadblock(self, id: str) -> RoadBlockGraphEdgeMapObject:
+        block = self._map_api._get_roadblock(id)
+        block = block or self._map_api._get_roadblock_connector(id)
+        return block
+
+    @staticmethod
+    def _check_end_condition(depth: int, max_depth: int) -> bool:
+        return depth > max_depth
+
+    def _check_goal_condition(self, current_edge: RoadBlockGraphEdgeMapObject, depth: int, max_depth: int) -> bool:
+        return current_edge.id in self._target_roadblock_ids and depth <= max_depth
+
+    def _construct_path(self, end_edge: RoadBlockGraphEdgeMapObject, depth: int) -> List[RoadBlockGraphEdgeMapObject]:
+        path = [end_edge]
+        path_id = [end_edge.id]
+
+        while self._parent[end_edge.id + f"_{depth}"] is not None:
+            path.append(self._parent[end_edge.id + f"_{depth}"])
+            path_id.append(path[-1].id)
+            end_edge = self._parent[end_edge.id + f"_{depth}"]
+            depth -= 1
+
+        if self._forward_search:
+            path.reverse()
+            path_id.reverse()
+
+        return (path, path_id)
+
+
+def get_current_roadblock_candidates(
+    ego_state: EgoState,
+    map_api: AbstractMap,
+    route_roadblocks_dict: Dict[str, RoadBlockGraphEdgeMapObject],
+    heading_error_thresh: float = np.pi / 4,
+    displacement_error_thresh: float = 3,
+) -> Tuple[RoadBlockGraphEdgeMapObject, List[RoadBlockGraphEdgeMapObject]]:
+    ego_pose: StateSE2 = ego_state.rear_axle
+    layers = [SemanticMapLayer.ROADBLOCK, SemanticMapLayer.ROADBLOCK_CONNECTOR]
+    roadblock_dict = map_api.get_proximal_map_objects(point=ego_pose.point, radius=1.0, layers=layers)
+    roadblock_candidates = (
+        roadblock_dict[SemanticMapLayer.ROADBLOCK] + roadblock_dict[SemanticMapLayer.ROADBLOCK_CONNECTOR]
+    )
+
+    if not roadblock_candidates:
+        for layer in layers:
+            roadblock_id_, distance = map_api.get_distance_to_nearest_map_object(point=ego_pose.point, layer=layer)
+            roadblock = map_api.get_map_object(roadblock_id_, layer)
+            if roadblock:
+                roadblock_candidates.append(roadblock)
+
+    on_route_candidates, on_route_candidate_displacement_errors = [], []
+    candidates, candidate_displacement_errors = [], []
+    roadblock_displacement_errors = []
+
+    for idx, roadblock in enumerate(roadblock_candidates):
+        lane_displacement_error, lane_heading_error = np.inf, np.inf
+
+        for lane in roadblock.interior_edges:
+            lane_discrete_path: List[StateSE2] = lane.baseline_path.discrete_path
+            lane_discrete_points = np.array([state.point.array for state in lane_discrete_path], dtype=np.float64)
+            lane_state_distances = ((lane_discrete_points - ego_pose.point.array[None, ...]) ** 2.0).sum(axis=-1) ** 0.5
+            argmin = np.argmin(lane_state_distances)
+
+            heading_error = np.abs(normalize_angle(lane_discrete_path[argmin].heading - ego_pose.heading))
+            displacement_error = lane_state_distances[argmin]
+
+            if displacement_error < lane_displacement_error:
+                lane_heading_error, lane_displacement_error = heading_error, displacement_error
+
+            if heading_error < heading_error_thresh and displacement_error < displacement_error_thresh:
+                if roadblock.id in route_roadblocks_dict.keys():
+                    on_route_candidates.append(roadblock)
+                    on_route_candidate_displacement_errors.append(displacement_error)
+                else:
+                    candidates.append(roadblock)
+                    candidate_displacement_errors.append(displacement_error)
+
+        roadblock_displacement_errors.append(lane_displacement_error)
+
+    if on_route_candidates:
+        return on_route_candidates[np.argmin(on_route_candidate_displacement_errors)], on_route_candidates
+    elif candidates:
+        return candidates[np.argmin(candidate_displacement_errors)], candidates
+
+    return roadblock_candidates[np.argmin(roadblock_displacement_errors)], roadblock_candidates
+
+
+def route_roadblock_correction(
+    ego_state: EgoState,
+    map_api: AbstractMap,
+    route_roadblock_ids: List[str],
+    search_depth_backward: int = 15,
+    search_depth_forward: int = 30,
+) -> List[str]:
+    route_roadblock_dict = {}
+    for id_ in route_roadblock_ids:
+        block = map_api.get_map_object(id_, SemanticMapLayer.ROADBLOCK)
+        block = block or map_api.get_map_object(id_, SemanticMapLayer.ROADBLOCK_CONNECTOR)
+        route_roadblock_dict[id_] = block
+
+    starting_block, starting_block_candidates = get_current_roadblock_candidates(ego_state, map_api, route_roadblock_dict)
+    starting_block_ids = [roadblock.id for roadblock in starting_block_candidates]
+
+    route_roadblocks = list(route_roadblock_dict.values())
+    route_roadblock_ids = list(route_roadblock_dict.keys())
+
+    if starting_block.id not in route_roadblock_ids:
+        graph_search = BreadthFirstSearchRoadBlock(route_roadblock_ids[0], map_api, forward_search=False)
+        (path, path_id), path_found = graph_search.search(starting_block_ids, max_depth=search_depth_backward)
+
+        if path_found:
+            route_roadblocks[:0] = path[:-1]
+            route_roadblock_ids[:0] = path_id[:-1]
+        else:
+            graph_search = BreadthFirstSearchRoadBlock(starting_block.id, map_api, forward_search=True)
+            (path, path_id), path_found = graph_search.search(route_roadblock_ids[:3], max_depth=search_depth_forward)
+
+            if path_found:
+                end_roadblock_idx = np.argmax(np.array(route_roadblock_ids) == path_id[-1])
+                route_roadblocks = route_roadblocks[end_roadblock_idx + 1:]
+                route_roadblock_ids = route_roadblock_ids[end_roadblock_idx + 1:]
+                route_roadblocks[:0] = path
+                route_roadblock_ids[:0] = path_id
+
+    roadblocks_to_append = {}
+    for i in range(len(route_roadblocks) - 1):
+        next_incoming_block_ids = [_roadblock.id for _roadblock in route_roadblocks[i + 1].incoming_edges]
+        is_incoming = route_roadblock_ids[i] in next_incoming_block_ids
+
+        if is_incoming:
+            continue
+
+        graph_search = BreadthFirstSearchRoadBlock(route_roadblock_ids[i], map_api, forward_search=True)
+        (path, path_id), path_found = graph_search.search(route_roadblock_ids[i + 1], max_depth=search_depth_forward)
+
+        if path_found and path and len(path) >= 3:
+            path, path_id = path[1:-1], path_id[1:-1]
+            roadblocks_to_append[i] = (path, path_id)
+
+    offset = 1
+    for i, (path, path_id) in roadblocks_to_append.items():
+        route_roadblocks[i + offset: i + offset] = path
+        route_roadblock_ids[i + offset: i + offset] = path_id
+        offset += len(path)
+
+    route_roadblocks, route_roadblock_ids = remove_route_loops(route_roadblocks, route_roadblock_ids)
+
+    return route_roadblock_ids
+
+
+def remove_route_loops(
+    route_roadblocks: List[RoadBlockGraphEdgeMapObject],
+    route_roadblock_ids: List[str],
+) -> Tuple[List[str], List[RoadBlockGraphEdgeMapObject]]:
+    roadblock_occupancy_map = None
+    loop_idx = None
+
+    for idx, roadblock in enumerate(route_roadblocks):
+        if str(roadblock.__class__.__name__) == "NuPlanRoadBlockConnector":
+            if not roadblock_occupancy_map:
+                roadblock_occupancy_map = STRTreeOccupancyMapFactory.get_from_geometry([roadblock.polygon], [roadblock.id])
+                continue
+
+            strtree, index_by_id = roadblock_occupancy_map._build_strtree()
+            indices = strtree.query(roadblock.polygon)
+            if len(indices) > 0:
+                for geom in strtree.geometries.take(indices):
+                    area = geom.intersection(roadblock.polygon).area
+                    if area > 1:
+                        loop_idx = idx
+                        break
+                if loop_idx:
+                    break
+
+            roadblock_occupancy_map.insert(roadblock.id, roadblock.polygon)
+
+    if loop_idx:
+        route_roadblocks = route_roadblocks[:loop_idx]
+        route_roadblock_ids = route_roadblock_ids[:loop_idx]
+
+    return route_roadblocks, route_roadblock_ids

@@ -7,4 +7,4 @@ dependencies:
   - nb_conda_kernels
   - pip:
     - -r requirements_torch.txt
-    - -r requirements.txt
+    - -r requirements_lock_clean.txt

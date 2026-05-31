@@ -78,3 +78,18 @@ py_test(
         "//nuplan/planning/simulation/simulation_time_controller:simulation_iteration",
     ],
 )
+
+py_test(
+    name = "test_frenet_planner",
+    size = "medium",
+    srcs = ["test_frenet_planner.py"],
+    deps = [
+        "//nuplan/common/actor_state:ego_state",
+        "//nuplan/common/actor_state:state_representation",
+        "//nuplan/common/actor_state:vehicle_parameters",
+        "//nuplan/planning/simulation/planner:abstract_frenet_planner",
+        "//nuplan/planning/simulation/planner:frenet_planner",
+        requirement("shapely"),
+        requirement("numpy"),
+    ],
+)

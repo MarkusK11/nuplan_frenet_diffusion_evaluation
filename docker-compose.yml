@@ -4,46 +4,86 @@ x-nuplan-volumes: &x-nuplan-volumes
   volumes:
     - "$NUPLAN_DATA_ROOT:/data/sets/nuplan:rw"
     - "$NUPLAN_EXP_ROOT:/data/exp/nuplan:rw"
-
+    - "$NUPLAN_MAPS_ROOT:/data/sets/nuplan/maps:rw"
+    - "./nuplan:/nuplan_devkit/nuplan:ro"   # dev: live code-mount, kein Rebuild nötig
+    - "./checkpoints:/nuplan_devkit/checkpoints:ro"   # diffusion model + args.json
 
 x-nuplan-maps: &x-nuplan-maps
   volumes:
     - "$NUPLAN_MAPS_ROOT:/data/sets/nuplan/maps:rw"
+    - "./nuplan:/nuplan_devkit/nuplan:ro"   # dev: live code-mount, kein Rebuild nötig
+    - "./checkpoints:/nuplan_devkit/checkpoints:ro"   # diffusion model + args.json
 
 
 services:
   submission:
     <<: *x-nuplan-maps
     image: ${SUBMISSION_IMAGE}
+    platform: linux/amd64
     build:
       context: ./
       dockerfile: Dockerfile.submission
     env_file:
       - .env
+    environment:
+      NUPLAN_MAPS_ROOT: /data/sets/nuplan/maps
+      NUPLAN_DATA_ROOT: /data/sets/nuplan
+      NUPLAN_EXP_ROOT: /data/exp/nuplan
     network_mode: "host"
     tty: true
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: ["gpu"]
+    # deploy:
+      #resources:
+      #  reservations:
+      #    devices:
+      #      - driver: nvidia
+      #        count: 1
+      #        capabilities: ["gpu"]
     entrypoint: /nuplan_devkit/nuplan/entrypoint_submission.sh
 
   simulation:
     <<: *x-nuplan-volumes
     image: ${SIMULATION_IMAGE}
+    platform: linux/amd64
     build:
       context: ./
       dockerfile: Dockerfile
     env_file:
       - .env
     environment:
-      'NUPLAN_CHALLENGE': $NUPLAN_CHALLENGE
-      'NUPLAN_PLANNER': $NUPLAN_PLANNER
+      NUPLAN_CHALLENGE: $NUPLAN_CHALLENGE
+      NUPLAN_PLANNER: $NUPLAN_PLANNER
+      NUPLAN_MAPS_ROOT: /data/sets/nuplan/maps
+      NUPLAN_DATA_ROOT: /data/sets/nuplan
+      NUPLAN_EXP_ROOT: /data/exp/nuplan
 
     network_mode: "host"
     depends_on:
       - submission
     entrypoint: /nuplan_devkit/nuplan/entrypoint_simulation.sh
+
+  # nuboard:
+  #   <<: *x-nuplan-volumes
+  #   image: ${SIMULATION_IMAGE}
+  #   platform: linux/amd64
+  #   profiles:
+  #     - nuboard
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     NUPLAN_MAPS_ROOT: /data/sets/nuplan/maps
+  #     NUPLAN_DATA_ROOT: /data/sets/nuplan
+  #     NUPLAN_EXP_ROOT: /data/exp/nuplan
+  #   ports:
+  #     - "5006:5006"
+  #   volumes:
+  #     - "$NUPLAN_DATA_ROOT:/data/sets/nuplan:rw"
+  #     - "$NUPLAN_EXP_ROOT:/data/exp/nuplan:rw"
+  #     - "$NUPLAN_MAPS_ROOT:/data/sets/nuplan/maps:rw"
+  #     # nuboard.py mit address="0.0.0.0" einbinden – kein Rebuild nötig
+  #     - "./nuplan/planning/nuboard/nuboard.py:/nuplan_devkit/nuplan/planning/nuboard/nuboard.py:ro"
+  #     - "./nuplan/planning/nuboard/base/simulation_tile.py:/nuplan_devkit/nuplan/planning/nuboard/base/simulation_tile.py:ro"
+  #   entrypoint: >
+  #     conda run -n nuplan python /nuplan_devkit/nuplan/planning/script/run_nuboard.py
+  #     simulation_path=${NUBOARD_PATH}
+  #     scenario_builder.db_files=/data/sets/nuplan/nuplan-v1/data/cache/mini
+  #     port_number=5006
